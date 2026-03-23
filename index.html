@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Markdown Renderer</title>
+  <script src="lib/marked.min.js"></script>
+  <script src="lib/mermaid.min.js"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1a1a2e;
+      --editor-bg: #f8f9fa;
+      --border: #d1d5db;
+      --accent: #3b82f6;
+      --preview-bg: #ffffff;
+      --code-bg: #f1f5f9;
+      --shadow: rgba(0, 0, 0, 0.08);
+      --cursor-grab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23222' stroke='%23fff' stroke-width='1' d='M9 6a1.5 1.5 0 0 1 3 0v5h1V5a1.5 1.5 0 0 1 3 0v6h1V6.5a1.5 1.5 0 0 1 3 0V13h1v-2.5a1.5 1.5 0 0 1 3 0V15c0 4-3 6-7 6H14c-3 0-5.5-2-6.5-4L4 11.5a1.5 1.5 0 0 1 2.5-1.5L9 13V6z'/%3E%3C/svg%3E") 12 12, grab;
+      --cursor-grabbing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23222' stroke='%23fff' stroke-width='1' d='M9 11a1.5 1.5 0 0 1 3 0v2h1V10a1.5 1.5 0 0 1 3 0v3h1v-2.5a1.5 1.5 0 0 1 3 0V15h1v-2.5a1.5 1.5 0 0 1 3 0V17c0 4-3 6-7 6H14c-3 0-5.5-2-6.5-4L4 13.5a1.5 1.5 0 0 1 2.5-1.5L9 15V11z'/%3E%3C/svg%3E") 12 12, grabbing;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0f172a;
+      --fg: #e2e8f0;
+      --editor-bg: #1e293b;
+      --border: #334155;
+      --accent: #60a5fa;
+      --preview-bg: #1e293b;
+      --code-bg: #0f172a;
+      --shadow: rgba(0, 0, 0, 0.3);
+      --cursor-grab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23eee' stroke='%23333' stroke-width='1' d='M9 6a1.5 1.5 0 0 1 3 0v5h1V5a1.5 1.5 0 0 1 3 0v6h1V6.5a1.5 1.5 0 0 1 3 0V13h1v-2.5a1.5 1.5 0 0 1 3 0V15c0 4-3 6-7 6H14c-3 0-5.5-2-6.5-4L4 11.5a1.5 1.5 0 0 1 2.5-1.5L9 13V6z'/%3E%3C/svg%3E") 12 12, grab;
+      --cursor-grabbing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23eee' stroke='%23333' stroke-width='1' d='M9 11a1.5 1.5 0 0 1 3 0v2h1V10a1.5 1.5 0 0 1 3 0v3h1v-2.5a1.5 1.5 0 0 1 3 0V15h1v-2.5a1.5 1.5 0 0 1 3 0V17c0 4-3 6-7 6H14c-3 0-5.5-2-6.5-4L4 13.5a1.5 1.5 0 0 1 2.5-1.5L9 15V11z'/%3E%3C/svg%3E") 12 12, grabbing;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      transition: background 0.3s, color 0.3s;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 24px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    header h1 {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.3px;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .header-actions button {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--fg);
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: all 0.2s;
+    }
+
+    .header-actions button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .container {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .pane-header {
+      padding: 8px 16px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .divider {
+      width: 1px;
+      background: var(--border);
+      cursor: col-resize;
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+
+    .divider:hover, .divider.dragging {
+      background: var(--accent);
+      width: 3px;
+    }
+
+    #editor {
+      flex: 1;
+      width: 100%;
+      background: var(--editor-bg);
+      color: var(--fg);
+      border: none;
+      outline: none;
+      padding: 20px;
+      font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', 'Consolas', monospace;
+      font-size: 14px;
+      line-height: 1.7;
+      resize: none;
+      tab-size: 2;
+    }
+
+    #preview {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 32px;
+      background: var(--preview-bg);
+    }
+
+    /* Markdown styles */
+    #preview h1 { font-size: 2em; margin: 0.5em 0 0.3em; border-bottom: 2px solid var(--border); padding-bottom: 0.2em; }
+    #preview h2 { font-size: 1.5em; margin: 0.8em 0 0.3em; border-bottom: 1px solid var(--border); padding-bottom: 0.15em; }
+    #preview h3 { font-size: 1.25em; margin: 0.8em 0 0.3em; }
+    #preview h4, #preview h5, #preview h6 { font-size: 1em; margin: 0.8em 0 0.3em; }
+    #preview p { margin: 0.6em 0; line-height: 1.75; }
+    #preview a { color: var(--accent); text-decoration: none; }
+    #preview a:hover { text-decoration: underline; }
+    #preview ul, #preview ol { margin: 0.5em 0; padding-left: 1.8em; }
+    #preview li { margin: 0.25em 0; line-height: 1.6; }
+    #preview blockquote {
+      margin: 0.8em 0;
+      padding: 0.5em 1em;
+      border-left: 4px solid var(--accent);
+      background: var(--code-bg);
+      border-radius: 0 6px 6px 0;
+    }
+    #preview code {
+      font-family: 'Cascadia Code', 'Fira Code', monospace;
+      background: var(--code-bg);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.9em;
+    }
+    #preview pre {
+      background: var(--code-bg);
+      padding: 16px;
+      border-radius: 8px;
+      overflow-x: auto;
+      margin: 0.8em 0;
+    }
+    #preview pre code {
+      background: none;
+      padding: 0;
+      font-size: 0.85em;
+      line-height: 1.6;
+    }
+    #preview table {
+      border-collapse: collapse;
+      margin: 0.8em 0;
+      width: 100%;
+    }
+    #preview th, #preview td {
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      text-align: left;
+    }
+    #preview th { background: var(--code-bg); font-weight: 600; }
+    #preview img { max-width: 100%; border-radius: 8px; margin: 0.5em 0; }
+    #preview hr { border: none; border-top: 2px solid var(--border); margin: 1.5em 0; }
+    #preview input[type="checkbox"] { margin-right: 6px; }
+
+    /* File list panel (top of editor pane) */
+    #file-panel {
+      flex: 0 0 30%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--editor-bg);
+      min-height: 60px;
+    }
+
+    #file-panel.collapsed {
+      flex: 0 0 0%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    #file-panel.collapsed .sidebar-header {
+      display: none;
+    }
+
+    #file-panel.collapsed #file-list {
+      display: none;
+    }
+
+    .sidebar-header {
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .sidebar-header button {
+      background: none;
+      border: none;
+      color: var(--fg);
+      cursor: pointer;
+      font-size: 14px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      opacity: 0.6;
+      transition: all 0.2s;
+    }
+
+    .sidebar-header button:hover {
+      opacity: 1;
+      background: var(--code-bg);
+    }
+
+    #file-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 0;
+    }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: background 0.15s;
+      gap: 8px;
+      border-left: 3px solid transparent;
+    }
+
+    .file-item:hover {
+      background: var(--code-bg);
+    }
+
+    .file-item.active {
+      background: var(--code-bg);
+      border-left-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .file-item-icon {
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+      opacity: 0.6;
+    }
+
+    .file-item-name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-item-remove {
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      color: var(--fg);
+      cursor: pointer;
+      font-size: 14px;
+      padding: 0 2px;
+      opacity: 0;
+      transition: opacity 0.15s;
+      border-radius: 4px;
+    }
+
+    .file-item:hover .file-item-remove {
+      opacity: 0.5;
+    }
+
+    .file-item-remove:hover {
+      opacity: 1 !important;
+      color: #ef4444;
+    }
+
+    .sidebar-empty {
+      padding: 16px 12px;
+      font-size: 12px;
+      color: var(--fg);
+      opacity: 0.5;
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    .h-divider {
+      height: 1px;
+      background: var(--border);
+      cursor: row-resize;
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+
+    .h-divider:hover, .h-divider.dragging {
+      background: var(--accent);
+      height: 3px;
+    }
+
+    #file-panel.collapsed + .h-divider {
+      display: none;
+    }
+
+    .editor-area {
+      flex: 0 0 70%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 60px;
+    }
+
+    .mermaid-wrapper {
+      display: flex;
+      justify-content: center;
+      margin: 1em 0;
+      padding: 16px;
+      background: var(--code-bg);
+      border-radius: 8px;
+      overflow-x: auto;
+      cursor: pointer;
+      transition: box-shadow 0.2s;
+    }
+
+    .mermaid-wrapper:hover {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+
+    /* Diagram popup modal */
+    .diagram-modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      backdrop-filter: blur(4px);
+    }
+
+    .diagram-modal-overlay.active {
+      display: flex;
+    }
+
+    .diagram-modal {
+      background: var(--preview-bg);
+      border-radius: 12px;
+      padding: 0;
+      width: 70vw;
+      height: 70vh;
+      min-width: 300px;
+      min-height: 200px;
+      max-width: 95vw;
+      max-height: 95vh;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      display: flex;
+      flex-direction: column;
+      resize: both;
+    }
+
+    .diagram-modal-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      background: var(--code-bg);
+      border-radius: 12px 12px 0 0;
+      cursor: move;
+    }
+
+    .diagram-modal-zoom {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .diagram-modal-zoom button {
+      background: var(--preview-bg);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .diagram-modal-zoom button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .diagram-modal-zoom span {
+      font-size: 12px;
+      font-weight: 600;
+      min-width: 45px;
+      text-align: center;
+      color: var(--fg);
+    }
+
+    .diagram-modal-close {
+      background: var(--preview-bg);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .diagram-modal-close:hover {
+      background: #ef4444;
+      color: #fff;
+      border-color: #ef4444;
+    }
+
+    .diagram-modal-body {
+      flex: 1;
+      overflow: auto;
+      padding: 0;
+      cursor: var(--cursor-grab);
+      position: relative;
+    }
+
+    .diagram-modal-body.panning {
+      cursor: var(--cursor-grabbing);
+      user-select: none;
+    }
+
+    .diagram-svg-wrapper {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      transform-origin: 0 0;
+      padding: 16px;
+    }
+
+    .diagram-svg-wrapper,
+    .diagram-svg-wrapper * {
+      cursor: inherit !important;
+    }
+
+    .diagram-resize-handle {
+      position: absolute;
+      bottom: 0;
+      right: 0;
+      width: 16px;
+      height: 16px;
+      cursor: nwse-resize;
+      opacity: 0.5;
+      transition: opacity 0.2s;
+    }
+
+    .diagram-resize-handle:hover {
+      opacity: 1;
+    }
+
+    .diagram-resize-handle::after {
+      content: '';
+      position: absolute;
+      bottom: 3px;
+      right: 3px;
+      width: 8px;
+      height: 8px;
+      border-right: 2px solid var(--fg);
+      border-bottom: 2px solid var(--fg);
+    }
+
+    .mermaid-error {
+      color: #ef4444;
+      padding: 12px;
+      border: 1px solid #ef4444;
+      border-radius: 8px;
+      font-size: 13px;
+      margin: 0.8em 0;
+    }
+
+    @media (max-width: 768px) {
+      .container { flex-direction: column; }
+      .divider { width: 100%; height: 1px; cursor: row-resize; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Markdown Renderer</h1>
+    <div class="header-actions">
+      <button id="btn-sidebar" title="Toggle file list">Files</button>
+      <button id="btn-theme" title="Toggle theme">Dark</button>
+      <button id="btn-load" title="Load .md file">Open</button>
+      <button id="btn-export" title="Export HTML">Export</button>
+    </div>
+  </header>
+  <div class="container">
+    <div class="pane" id="editor-pane">
+      <div id="file-panel">
+        <div class="sidebar-header">
+          <span>Recent Files</span>
+          <button id="btn-clear-files" title="Clear all">Clear</button>
+        </div>
+        <div id="file-list"></div>
+      </div>
+      <div class="h-divider" id="h-divider"></div>
+      <div class="editor-area">
+        <div class="pane-header">Editor</div>
+        <textarea id="editor" spellcheck="false"></textarea>
+      </div>
+    </div>
+    <div class="divider" id="divider"></div>
+    <div class="pane" id="preview-pane">
+      <div class="pane-header">Preview</div>
+      <div id="preview"></div>
+    </div>
+  </div>
+  <input type="file" id="file-input" accept=".md,.markdown,.txt" style="display:none">
+
+  <!-- Diagram popup modal -->
+  <div class="diagram-modal-overlay" id="diagram-modal">
+    <div class="diagram-modal" id="diagram-modal-box">
+      <div class="diagram-modal-toolbar" id="diagram-modal-toolbar">
+        <div class="diagram-modal-zoom">
+          <button id="zoom-out" title="Zoom out">&#8722;</button>
+          <span id="zoom-level">100%</span>
+          <button id="zoom-in" title="Zoom in">&#43;</button>
+          <button id="zoom-fit" title="Fit to window">Fit</button>
+          <button id="zoom-reset" title="Reset zoom">1:1</button>
+        </div>
+        <button class="diagram-modal-close" id="diagram-modal-close" title="Close">&times;</button>
+      </div>
+      <div class="diagram-modal-body" id="diagram-modal-body"></div>
+      <div class="diagram-resize-handle" id="diagram-resize-handle"></div>
+    </div>
+  </div>
+
+  <script>
+    // --- Mermaid init ---
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'default',
+      securityLevel: 'loose',
+    });
+
+    // --- Marked config ---
+    const renderer = new marked.Renderer();
+    const originalCodeRenderer = renderer.code.bind(renderer);
+
+    renderer.code = function ({ text, lang }) {
+      if (lang === 'mermaid') {
+        const id = 'mermaid-' + Math.random().toString(36).slice(2, 10);
+        return `<div class="mermaid-wrapper"><pre class="mermaid" id="${id}">${text}</pre></div>`;
+      }
+      return originalCodeRenderer({ text, lang });
+    };
+
+    marked.setOptions({
+      renderer,
+      gfm: true,
+      breaks: true,
+    });
+
+    // --- Elements ---
+    const editor = document.getElementById('editor');
+    const preview = document.getElementById('preview');
+    const divider = document.getElementById('divider');
+    const btnTheme = document.getElementById('btn-theme');
+    const btnLoad = document.getElementById('btn-load');
+    const btnExport = document.getElementById('btn-export');
+    const btnSidebar = document.getElementById('btn-sidebar');
+    const fileInput = document.getElementById('file-input');
+    const filePanel = document.getElementById('file-panel');
+    const fileListEl = document.getElementById('file-list');
+    const hDivider = document.getElementById('h-divider');
+    const editorArea = document.querySelector('.editor-area');
+    const btnClearFiles = document.getElementById('btn-clear-files');
+
+    // --- Sample content ---
+    const sample = `# Markdown Renderer
+
+## Features
+
+- **Bold**, *italic*, ~~strikethrough~~
+- [Links](https://example.com)
+- Tables, lists, blockquotes
+- Code blocks with syntax display
+- Mermaid diagrams
+
+## Code Example
+
+\`\`\`javascript
+function greet(name) {
+  return \`Hello, \${name}!\`;
+}
+\`\`\`
+
+## Mermaid Diagram
+
+\`\`\`mermaid
+graph TD
+    A[Start] --> B{Is it working?}
+    B -->|Yes| C[Great!]
+    B -->|No| D[Debug]
+    D --> B
+\`\`\`
+
+## Sequence Diagram
+
+\`\`\`mermaid
+sequenceDiagram
+    participant User
+    participant App
+    participant Server
+    User->>App: Type Markdown
+    App->>App: Parse & Render
+    App->>Server: Save (optional)
+    Server-->>App: Confirmed
+    App-->>User: Show Preview
+\`\`\`
+
+## Table
+
+| Feature | Supported |
+|---------|-----------|
+| GFM | Yes |
+| Mermaid | Yes |
+| Dark Mode | Yes |
+
+> **Tip:** Try editing this content on the left!
+`;
+
+    editor.value = sample;
+
+    // --- Render ---
+    let renderTimeout;
+    async function render() {
+      const html = marked.parse(editor.value);
+      preview.innerHTML = html;
+
+      // Render mermaid diagrams
+      const mermaidElements = preview.querySelectorAll('.mermaid');
+      for (const el of mermaidElements) {
+        const id = el.id;
+        const source = el.textContent;
+        try {
+          const { svg } = await mermaid.render(id + '-svg', source);
+          el.parentElement.innerHTML = `<div class="mermaid-wrapper">${svg}</div>`;
+        } catch (e) {
+          el.parentElement.innerHTML = `<div class="mermaid-error">Mermaid Error: ${e.message || 'Invalid syntax'}</div>`;
+        }
+      }
+    }
+
+    editor.addEventListener('input', () => {
+      clearTimeout(renderTimeout);
+      renderTimeout = setTimeout(render, 200);
+    });
+
+    // Tab key support
+    editor.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        editor.value = editor.value.substring(0, start) + '  ' + editor.value.substring(end);
+        editor.selectionStart = editor.selectionEnd = start + 2;
+        render();
+      }
+    });
+
+    // --- Theme ---
+    function setTheme(dark) {
+      document.body.setAttribute('data-theme', dark ? 'dark' : '');
+      btnTheme.textContent = dark ? 'Light' : 'Dark';
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: dark ? 'dark' : 'default',
+        securityLevel: 'loose',
+      });
+      render();
+    }
+
+    btnTheme.addEventListener('click', () => {
+      const isDark = document.body.getAttribute('data-theme') === 'dark';
+      setTheme(!isDark);
+      localStorage.setItem('md-theme', isDark ? 'light' : 'dark');
+    });
+
+    if (localStorage.getItem('md-theme') === 'dark') {
+      setTheme(true);
+    }
+
+    // --- File history management ---
+    let recentFiles = JSON.parse(localStorage.getItem('md-recent-files') || '[]');
+    let activeFileName = null;
+
+    function saveRecentFiles() {
+      localStorage.setItem('md-recent-files', JSON.stringify(recentFiles));
+    }
+
+    function addRecentFile(name, content) {
+      // Remove existing entry with same name
+      recentFiles = recentFiles.filter(f => f.name !== name);
+      // Add to top
+      recentFiles.unshift({ name, content, time: Date.now() });
+      // Limit to 30 files
+      if (recentFiles.length > 30) recentFiles = recentFiles.slice(0, 30);
+      activeFileName = name;
+      saveRecentFiles();
+      renderFileList();
+    }
+
+    function removeRecentFile(name) {
+      recentFiles = recentFiles.filter(f => f.name !== name);
+      if (activeFileName === name) activeFileName = null;
+      saveRecentFiles();
+      renderFileList();
+    }
+
+    function loadFileFromHistory(name) {
+      const file = recentFiles.find(f => f.name === name);
+      if (!file) return;
+      activeFileName = name;
+      editor.value = file.content;
+      render();
+      renderFileList();
+    }
+
+    function renderFileList() {
+      if (recentFiles.length === 0) {
+        fileListEl.innerHTML = '<div class="sidebar-empty">No files opened yet.<br>Use Open or drag & drop.</div>';
+        return;
+      }
+      fileListEl.innerHTML = recentFiles.map(f => `
+        <div class="file-item${f.name === activeFileName ? ' active' : ''}" data-name="${f.name.replace(/"/g, '&quot;')}">
+          <svg class="file-item-icon" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M3 1h7l3 3v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zm6.5 0v3.5H13L9.5 1zM4 8h8v1H4V8zm0 2.5h6v1H4v-1zm0-5h3v1H4V5.5z"/>
+          </svg>
+          <span class="file-item-name" title="${f.name.replace(/"/g, '&quot;')}">${f.name}</span>
+          <button class="file-item-remove" data-remove="${f.name.replace(/"/g, '&quot;')}" title="Remove from list">&times;</button>
+        </div>
+      `).join('');
+    }
+
+    fileListEl.addEventListener('click', (e) => {
+      const removeBtn = e.target.closest('.file-item-remove');
+      if (removeBtn) {
+        e.stopPropagation();
+        removeRecentFile(removeBtn.dataset.remove);
+        return;
+      }
+      const item = e.target.closest('.file-item');
+      if (item) {
+        loadFileFromHistory(item.dataset.name);
+      }
+    });
+
+    btnClearFiles.addEventListener('click', () => {
+      recentFiles = [];
+      activeFileName = null;
+      saveRecentFiles();
+      renderFileList();
+    });
+
+    // --- File panel toggle ---
+    const panelCollapsed = localStorage.getItem('md-panel-collapsed') === 'true';
+    if (panelCollapsed) filePanel.classList.add('collapsed');
+
+    btnSidebar.addEventListener('click', () => {
+      filePanel.classList.toggle('collapsed');
+      localStorage.setItem('md-panel-collapsed', filePanel.classList.contains('collapsed'));
+    });
+
+    // Restore vertical split ratio on load
+    const savedVSplitRatio = localStorage.getItem('md-vsplit-ratio');
+    if (savedVSplitRatio && !filePanel.classList.contains('collapsed')) {
+      const vr = parseFloat(savedVSplitRatio);
+      if (vr >= 0.1 && vr <= 0.6) {
+        filePanel.style.flex = `0 0 ${vr * 100}%`;
+        editorArea.style.flex = `0 0 ${(1 - vr) * 100}%`;
+      }
+    }
+
+    // --- File panel / editor vertical resize ---
+    let isHDragging = false;
+    hDivider.addEventListener('mousedown', (e) => {
+      if (filePanel.classList.contains('collapsed')) return;
+      isHDragging = true;
+      hDivider.classList.add('dragging');
+      document.body.style.cursor = 'row-resize';
+      document.body.style.userSelect = 'none';
+      e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isHDragging) return;
+      const paneRect = document.getElementById('editor-pane').getBoundingClientRect();
+      const offset = e.clientY - paneRect.top;
+      const total = paneRect.height;
+      const ratio = Math.max(0.1, Math.min(0.6, offset / total));
+      filePanel.style.flex = `0 0 ${ratio * 100}%`;
+      editorArea.style.flex = `0 0 ${(1 - ratio) * 100}%`;
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (isHDragging) {
+        isHDragging = false;
+        hDivider.classList.remove('dragging');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        // Save vertical split ratio
+        const paneRect = document.getElementById('editor-pane').getBoundingClientRect();
+        const vRatio = filePanel.getBoundingClientRect().height / paneRect.height;
+        localStorage.setItem('md-vsplit-ratio', vRatio);
+      }
+    });
+
+    // Initial render of file list
+    renderFileList();
+
+    // --- File load ---
+    btnLoad.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        editor.value = ev.target.result;
+        addRecentFile(file.name, ev.target.result);
+        render();
+      };
+      reader.readAsText(file);
+      fileInput.value = '';
+    });
+
+    // --- Export ---
+    btnExport.addEventListener('click', () => {
+      const html = `<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>Exported Markdown</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"><\/script>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:800px;margin:40px auto;padding:0 20px;line-height:1.7;color:#1a1a2e}
+h1{border-bottom:2px solid #e5e7eb;padding-bottom:0.2em}h2{border-bottom:1px solid #e5e7eb;padding-bottom:0.15em}
+a{color:#3b82f6}code{background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:0.9em}
+pre{background:#f1f5f9;padding:16px;border-radius:8px;overflow-x:auto}pre code{background:none;padding:0}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #d1d5db;padding:8px 12px}th{background:#f1f5f9}
+blockquote{border-left:4px solid #3b82f6;padding:0.5em 1em;background:#f1f5f9;margin:0.8em 0;border-radius:0 6px 6px 0}
+img{max-width:100%}
+</style></head><body>${preview.innerHTML}
+<script>mermaid.initialize({startOnLoad:true,theme:'default'});<\/script>
+</body></html>`;
+      const blob = new Blob([html], { type: 'text/html' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'markdown-export.html';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    // --- Drag to resize ---
+    let isDragging = false;
+    divider.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      divider.classList.add('dragging');
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      const container = document.querySelector('.container');
+      const rect = container.getBoundingClientRect();
+      const ratio = (e.clientX - rect.left) / rect.width;
+      const clamped = Math.max(0.2, Math.min(0.8, ratio));
+      document.getElementById('editor-pane').style.flex = `0 0 ${clamped * 100}%`;
+      document.getElementById('preview-pane').style.flex = `0 0 ${(1 - clamped) * 100}%`;
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (isDragging) {
+        isDragging = false;
+        divider.classList.remove('dragging');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        // Save current split ratio
+        const editorPane = document.getElementById('editor-pane');
+        const container = document.querySelector('.container');
+        const savedRatio = editorPane.getBoundingClientRect().width / container.getBoundingClientRect().width;
+        localStorage.setItem('md-split-ratio', savedRatio);
+      }
+    });
+
+    // Restore split ratio on load
+    const savedSplitRatio = localStorage.getItem('md-split-ratio');
+    if (savedSplitRatio) {
+      const r = parseFloat(savedSplitRatio);
+      if (r >= 0.2 && r <= 0.8) {
+        document.getElementById('editor-pane').style.flex = `0 0 ${r * 100}%`;
+        document.getElementById('preview-pane').style.flex = `0 0 ${(1 - r) * 100}%`;
+      }
+    }
+
+    // --- Drag & drop .md files ---
+    document.body.addEventListener('dragover', (e) => e.preventDefault());
+    document.body.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer.files[0];
+      if (file && (file.name.endsWith('.md') || file.name.endsWith('.markdown') || file.name.endsWith('.txt'))) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          editor.value = ev.target.result;
+          addRecentFile(file.name, ev.target.result);
+          render();
+        };
+        reader.readAsText(file);
+      }
+    });
+
+    // --- Diagram modal ---
+    const diagramModal = document.getElementById('diagram-modal');
+    const diagramModalBox = document.getElementById('diagram-modal-box');
+    const diagramModalBody = document.getElementById('diagram-modal-body');
+    const diagramModalClose = document.getElementById('diagram-modal-close');
+    const diagramToolbar = document.getElementById('diagram-modal-toolbar');
+    const zoomInBtn = document.getElementById('zoom-in');
+    const zoomOutBtn = document.getElementById('zoom-out');
+    const zoomFitBtn = document.getElementById('zoom-fit');
+    const zoomResetBtn = document.getElementById('zoom-reset');
+    const zoomLevelEl = document.getElementById('zoom-level');
+    const resizeHandle = document.getElementById('diagram-resize-handle');
+
+    let currentZoom = 1;
+    let svgNaturalW = 0, svgNaturalH = 0;
+    const ZOOM_STEP = 0.15;
+    const ZOOM_MIN = 0.2;
+    const ZOOM_MAX = 5;
+
+    function updateZoom() {
+      const wrapper = diagramModalBody.querySelector('.diagram-svg-wrapper');
+      if (!wrapper) return;
+      // Set wrapper size to scaled SVG size so scrollable area is correct
+      const scaledW = svgNaturalW * currentZoom;
+      const scaledH = svgNaturalH * currentZoom;
+      const bodyW = diagramModalBody.clientWidth;
+      const bodyH = diagramModalBody.clientHeight;
+      // Wrapper should be at least the viewport size so centering works when small
+      wrapper.style.width = Math.max(scaledW + 32, bodyW) + 'px';
+      wrapper.style.height = Math.max(scaledH + 32, bodyH) + 'px';
+      wrapper.style.transform = `scale(${currentZoom})`;
+      // Adjust transform-origin: scale from center of wrapper's natural layout
+      // We need to offset so the scaled content fills the wrapper correctly
+      // Use top-left origin and let the flex centering in the wrapper handle alignment
+      wrapper.style.transformOrigin = '0 0';
+      // Actually, set wrapper to exact scaled size and place svg inside without flex centering
+      // Simpler: use the wrapper as a sized container
+      wrapper.style.width = scaledW + 32 + 'px';
+      wrapper.style.height = scaledH + 32 + 'px';
+      const svg = wrapper.querySelector('svg');
+      if (svg) {
+        svg.style.width = scaledW + 'px';
+        svg.style.height = scaledH + 'px';
+      }
+      // Reset transform since we're using actual width/height
+      wrapper.style.transform = '';
+      zoomLevelEl.textContent = Math.round(currentZoom * 100) + '%';
+    }
+
+    function openDiagramModal(svgHtml) {
+      diagramModalBody.innerHTML = `<div class="diagram-svg-wrapper">${svgHtml}</div>`;
+      currentZoom = 1;
+      // Measure natural SVG size
+      const svg = diagramModalBody.querySelector('svg');
+      if (svg) {
+        // Get intrinsic size from viewBox or attributes
+        const vb = svg.getAttribute('viewBox');
+        if (vb) {
+          const parts = vb.split(/[\s,]+/).map(Number);
+          svgNaturalW = parts[2] || svg.getBoundingClientRect().width;
+          svgNaturalH = parts[3] || svg.getBoundingClientRect().height;
+        } else {
+          svgNaturalW = svg.getBoundingClientRect().width;
+          svgNaturalH = svg.getBoundingClientRect().height;
+        }
+      }
+      // Reset modal position and size
+      diagramModalBox.style.width = '70vw';
+      diagramModalBox.style.height = '70vh';
+      diagramModalBox.style.left = '';
+      diagramModalBox.style.top = '';
+      diagramModalBox.style.position = '';
+      diagramModal.classList.add('active');
+      // Defer updateZoom so layout is ready
+      requestAnimationFrame(() => updateZoom());
+    }
+
+    function closeDiagramModal() {
+      diagramModal.classList.remove('active');
+      diagramModalBody.innerHTML = '';
+    }
+
+    zoomInBtn.addEventListener('click', () => {
+      currentZoom = Math.min(ZOOM_MAX, currentZoom + ZOOM_STEP);
+      updateZoom();
+    });
+
+    zoomOutBtn.addEventListener('click', () => {
+      currentZoom = Math.max(ZOOM_MIN, currentZoom - ZOOM_STEP);
+      updateZoom();
+    });
+
+    zoomResetBtn.addEventListener('click', () => {
+      currentZoom = 1;
+      updateZoom();
+    });
+
+    zoomFitBtn.addEventListener('click', () => {
+      if (!svgNaturalW || !svgNaturalH) return;
+      const bodyW = diagramModalBody.clientWidth - 32;
+      const bodyH = diagramModalBody.clientHeight - 32;
+      const scaleX = bodyW / svgNaturalW;
+      const scaleY = bodyH / svgNaturalH;
+      currentZoom = Math.min(scaleX, scaleY, ZOOM_MAX);
+      currentZoom = Math.max(currentZoom, ZOOM_MIN);
+      updateZoom();
+    });
+
+    // Mouse wheel zoom — zoom toward cursor position
+    diagramModalBody.addEventListener('wheel', (e) => {
+      if (!diagramModal.classList.contains('active')) return;
+      e.preventDefault();
+      const oldZoom = currentZoom;
+      const delta = e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP;
+      currentZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, currentZoom + delta));
+      // Zoom toward mouse position
+      const rect = diagramModalBody.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left + diagramModalBody.scrollLeft;
+      const mouseY = e.clientY - rect.top + diagramModalBody.scrollTop;
+      updateZoom();
+      const ratio = currentZoom / oldZoom;
+      diagramModalBody.scrollLeft = mouseX * ratio - (e.clientX - rect.left);
+      diagramModalBody.scrollTop = mouseY * ratio - (e.clientY - rect.top);
+    }, { passive: false });
+
+    // --- Diagram pan (drag to scroll) ---
+    let isPanning = false;
+    let panStartX = 0, panStartY = 0;
+    let panScrollLeft = 0, panScrollTop = 0;
+
+    diagramModalBody.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      isPanning = true;
+      panStartX = e.clientX;
+      panStartY = e.clientY;
+      panScrollLeft = diagramModalBody.scrollLeft;
+      panScrollTop = diagramModalBody.scrollTop;
+      diagramModalBody.classList.add('panning');
+      e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isPanning) return;
+      const dx = e.clientX - panStartX;
+      const dy = e.clientY - panStartY;
+      diagramModalBody.scrollLeft = panScrollLeft - dx;
+      diagramModalBody.scrollTop = panScrollTop - dy;
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (isPanning) {
+        wasPanning = true;
+        isPanning = false;
+        diagramModalBody.classList.remove('panning');
+        // Reset after click event fires
+        setTimeout(() => { wasPanning = false; }, 0);
+      }
+    });
+
+    diagramModalClose.addEventListener('click', closeDiagramModal);
+    let wasPanning = false;
+    diagramModal.addEventListener('mousedown', (e) => {
+      if (e.target === diagramModal) wasPanning = false;
+    });
+    diagramModal.addEventListener('click', (e) => {
+      if (e.target === diagramModal && !wasPanning && !isPanning) closeDiagramModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeDiagramModal();
+    });
+
+    // --- Modal drag to move ---
+    let isModalDragging = false;
+    let modalDragOffsetX = 0, modalDragOffsetY = 0;
+
+    diagramToolbar.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button')) return; // don't drag when clicking buttons
+      isModalDragging = true;
+      // Switch to absolute positioning for free movement
+      const rect = diagramModalBox.getBoundingClientRect();
+      diagramModalBox.style.position = 'absolute';
+      diagramModalBox.style.left = rect.left + 'px';
+      diagramModalBox.style.top = rect.top + 'px';
+      diagramModalBox.style.margin = '0';
+      modalDragOffsetX = e.clientX - rect.left;
+      modalDragOffsetY = e.clientY - rect.top;
+      e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isModalDragging) return;
+      diagramModalBox.style.left = (e.clientX - modalDragOffsetX) + 'px';
+      diagramModalBox.style.top = (e.clientY - modalDragOffsetY) + 'px';
+    });
+
+    document.addEventListener('mouseup', () => {
+      isModalDragging = false;
+    });
+
+    // --- Modal resize via corner handle ---
+    let isModalResizing = false;
+    let resizeStartX, resizeStartY, resizeStartW, resizeStartH;
+
+    resizeHandle.addEventListener('mousedown', (e) => {
+      isModalResizing = true;
+      const rect = diagramModalBox.getBoundingClientRect();
+      resizeStartX = e.clientX;
+      resizeStartY = e.clientY;
+      resizeStartW = rect.width;
+      resizeStartH = rect.height;
+      // Switch to absolute if not already
+      if (diagramModalBox.style.position !== 'absolute') {
+        diagramModalBox.style.position = 'absolute';
+        diagramModalBox.style.left = rect.left + 'px';
+        diagramModalBox.style.top = rect.top + 'px';
+        diagramModalBox.style.margin = '0';
+      }
+      document.body.style.cursor = 'nwse-resize';
+      document.body.style.userSelect = 'none';
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isModalResizing) return;
+      const newW = Math.max(300, resizeStartW + (e.clientX - resizeStartX));
+      const newH = Math.max(200, resizeStartH + (e.clientY - resizeStartY));
+      diagramModalBox.style.width = newW + 'px';
+      diagramModalBox.style.height = newH + 'px';
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (isModalResizing) {
+        isModalResizing = false;
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+      }
+    });
+
+    preview.addEventListener('click', (e) => {
+      const wrapper = e.target.closest('.mermaid-wrapper');
+      if (!wrapper) return;
+      const svg = wrapper.querySelector('svg');
+      if (svg) {
+        openDiagramModal(svg.outerHTML);
+      }
+    });
+
+    // --- Initial render ---
+    render();
+  </script>
+</body>
+</html>
